@@ -3,6 +3,7 @@ import maplibregl, { Popup } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LineReadout } from '../ridership';
 import { buildPopupHTML } from '../utils/mapPopup';
+import { assetUrl } from '../utils/assetUrl';
 import './Map.css';
 
 const mapTilerKey = import.meta.env.VITE_MAPTILER_KEY as string | undefined;
@@ -42,13 +43,17 @@ export default function Map({ lines }: MapProps) {
 
     map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
 
+    // Log load failures, which MapLibre otherwise swallows.
+    map.current.on('error', (e) =>
+      console.error('[map]', e.error instanceof Error ? e.error.message : e),
+    );
+
     map.current.on('load', () => {
       isStyleLoaded.current = true;
 
       map.current!.addSource('metro-lines', {
         type: 'geojson',
-        // Variable automatically injected by Vite
-        data: `${import.meta.env.BASE_URL}/metro_lines.geojson`,
+        data: assetUrl('metro_lines.geojson'),
         generateId: true,
       });
 

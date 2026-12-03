@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { posix } from 'node:path';
 import type { Plugin } from 'vite';
 
 /**
@@ -12,9 +13,10 @@ import type { Plugin } from 'vite';
  * This plugin keeps the canonical file untouched (the Python pipeline and its tests
  * still read/write plain records) and instead ships an optimised wire format:
  *
- *   - `/ridership.json` — a minified columnar blob `{ cols, rows }` that drops the
- *     repeated keys. Served by dev middleware and emitted as a static asset at build
- *     time, so the app fetches it at runtime instead of parsing it as inlined JS.
+ *   - `ridership.json`, under the configured base path — a minified columnar blob
+ *     `{ cols, rows }` that drops the repeated keys. Served by dev middleware and
+ *     emitted as a static asset at build time, so the app fetches it at runtime
+ *     instead of parsing it as inlined JS.
  *   - `virtual:ridership-bounds` — a tiny module exposing the min/max year and the
  *     latest month, so `dataDateRange` can derive the selectable window without
  *     pulling the whole dataset into the bundle.
@@ -99,7 +101,12 @@ export function ridershipDataPlugin({
 }: {
   basePath: string;
 }): Plugin {
-  const DATA_URL = `${basePath}/ridership.json`;
+  // The dev-server path the middleware below matches; a relative base serves from the root.
+  const DATA_URL = posix.join(
+    '/',
+    basePath.replace(/^\./, ''),
+    'ridership.json',
+  );
 
   let cache: Encoded | null = null;
   const get = (): Encoded => (cache ??= encode());
