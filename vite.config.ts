@@ -8,14 +8,16 @@ import { stopRidershipPlugin } from './vite/stop-ridership-plugin';
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // Serve from the domain root when no .env sets a base path.
+  const basePath = env.VITE_BASE_PATH || '/';
 
   return {
-    base: env.VITE_BASE_PATH,
+    base: basePath,
     plugins: [
       react(),
       // Ships the ridership dataset as a fetched columnar asset instead of inlining
       // it into the JS bundle; also provides the `virtual:ridership-bounds` module.
-      ridershipDataPlugin({ basePath: env.VITE_BASE_PATH }),
+      ridershipDataPlugin({ basePath }),
       // Serves the pre-encoded stop payloads as fetched assets and provides
       // `virtual:stop-ridership-manifest`. Tolerates the data files being absent — see
       // the plugin's header.

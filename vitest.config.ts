@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react-swc';
 import { ridershipDataPlugin } from './vite/ridership-data-plugin';
 import { stopRidershipPlugin } from './vite/stop-ridership-plugin';
 
-const BASE_PATH = process.env.VITE_BASE_PATH as string;
+const BASE_PATH = process.env.VITE_BASE_PATH || '/';
 
 export default defineConfig({
   // ridershipDataPlugin resolves `virtual:ridership-bounds` (imported by

@@ -11,8 +11,7 @@ import { listedReadouts } from './utils/lines';
 import { decodeRidership, type ColumnarRidership } from './utils/ridershipData';
 import type { RidershipRecord } from './@types/metrics.types';
 import { labelToDate } from './chart/months';
-
-const BASE_PATH = import.meta.env.VITE_BASE_PATH as string;
+import { assetUrl } from './utils/assetUrl';
 
 /**
  * OutputArea pulls in Chart.js and MapLibre GL. Lazy-loading it keeps MapLibre (the
@@ -37,7 +36,7 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${BASE_PATH}/ridership.json`, { signal: controller.signal })
+    fetch(assetUrl('ridership.json'), { signal: controller.signal })
       .then((res) => res.json() as Promise<ColumnarRidership>)
       .then((data) => setRidershipRecords(decodeRidership(data)))
       .catch((err) => {
