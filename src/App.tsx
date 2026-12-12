@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import DateRangeSelector from './components/DateRangeSelector';
+import ErrorBoundary from './components/ErrorBoundary';
 import Footer from './components/Footer';
 import Header from './components/Header';
 import LineSelector from './components/LineSelector';
@@ -184,25 +185,27 @@ function App() {
          * fires again when the box goes from zero back to its real size.
          */}
         <div className={isLineSelectorExpanded ? 'hidden' : 'contents'}>
-          <Suspense
-            fallback={
-              <div className="flex flex-col gap-4 lg:min-h-[50vh]">
-                <div className="pane flex-1 flex items-center justify-center text-sm text-stone-400">
-                  <p>Loading…</p>
+          <ErrorBoundary message="We couldn't display the chart and map.">
+            <Suspense
+              fallback={
+                <div className="flex flex-col gap-4 lg:min-h-[50vh]">
+                  <div className="pane flex-1 flex items-center justify-center text-sm text-stone-400">
+                    <p>Loading…</p>
+                  </div>
                 </div>
-              </div>
-            }
-          >
-            <OutputArea
-              chartDatasets={datasets}
-              months={months}
-              lines={readouts}
-              transitEvents={events}
-              showContextLogs={showContextLogs}
-              isLoading={isLoading}
-              onRangeSelect={handleRangeSelect}
-            />
-          </Suspense>
+              }
+            >
+              <OutputArea
+                chartDatasets={datasets}
+                months={months}
+                lines={readouts}
+                transitEvents={events}
+                showContextLogs={showContextLogs}
+                isLoading={isLoading}
+                onRangeSelect={handleRangeSelect}
+              />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </div>
 
