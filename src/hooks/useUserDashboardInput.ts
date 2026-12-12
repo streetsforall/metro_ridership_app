@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { getLineNames, lineNameSortFunction } from '../utils/lines';
 import {
   parseMonthParam,
@@ -67,52 +67,114 @@ const createLinesData = (selectedLineIds: number[]): Line[] => {
     .sort(lineNameSortFunction);
 };
 
+type HistoryWriteMethod = 'pushState' | 'replaceState';
+
+interface DashboardValues {
+  startDate: Date;
+  endDate: Date;
+  dayOfWeek: DayOfWeek;
+  searchText: string;
+  modes: string[];
+  selectedLineIds: number[];
+  isAggregateVisible: boolean;
+  showContextLogs: boolean;
+}
+
+const parseSelectedLineIds = (linesParameterValue: string | null): number[] => {
+  if (!linesParameterValue) return [];
+  return linesParameterValue.split(',').map(Number).filter((id) => !isNaN(id));
+};
+
+/**
+ * The one place the URL is read. Both the first page load and browser back/forward
+ * use it, so a restored view is parsed exactly like a freshly opened link.
+ */
+const parseDashboardQueryString = (
+  queryStringToParse: string,
+): DashboardValues => {
+  const queryParameters = new URLSearchParams(queryStringToParse);
+  const startParameterValue = queryParameters.get('start');
+  const endParameterValue = queryParameters.get('end');
+  const dayParameterValue = queryParameters.get('day');
+
+  return {
+    startDate: startParameterValue
+      ? (parseMonthParam(startParameterValue) ?? DefaultStartDate)
+      : DefaultStartDate,
+    endDate: endParameterValue
+      ? (parseMonthParam(endParameterValue) ?? DefaultEndDate)
+      : DefaultEndDate,
+    dayOfWeek: dayParameterValue
+      ? ((paramToDayOfWeek[dayParameterValue] ?? daysOfWeek.Weekday) as DayOfWeek)
+      : daysOfWeek.Weekday,
+    searchText: queryParameters.get('q') ?? '',
+    modes: parseModesFromParams(queryParameters),
+    selectedLineIds: parseSelectedLineIds(queryParameters.get('lines')),
+    isAggregateVisible: queryParameters.get('aggregate') === '1',
+    showContextLogs: queryParameters.get('logs') === '1',
+  };
+};
+
+/**
+ * A push that would repeat the current URL is written as a replace instead. The URL
+ * holds every dashboard value, so an identical URL is an identical view, and a
+ * duplicate entry would make one Back press appear to do nothing.
+ */
+const writeQueryStringToHistory = (
+  queryStringToWrite: string,
+  requestedMethod: HistoryWriteMethod,
+): void => {
+  const isEntryRequested = requestedMethod === 'pushState';
+  const isSameAsCurrentUrl = queryStringToWrite === window.location.search;
+
+  if (isEntryRequested && !isSameAsCurrentUrl) {
+    window.history.pushState(null, '', queryStringToWrite);
+    return;
+  }
+  window.history.replaceState(null, '', queryStringToWrite);
+};
+
 /**
  * Contains selected user inputs like bus lines and starting date.
  * @returns
  */
 const useUserDashboardInput = (): UserDashboardInputState => {
-  const [startDate, setStartDate] = useState<Date>(() => {
-    const val = new URLSearchParams(window.location.search).get('start');
-    return val ? (parseMonthParam(val) ?? DefaultStartDate) : DefaultStartDate;
-  });
+  const [initialDashboardValues] = useState<DashboardValues>(() =>
+    parseDashboardQueryString(window.location.search),
+  );
 
-  const [endDate, setEndDate] = useState<Date>(() => {
-    const val = new URLSearchParams(window.location.search).get('end');
-    return val ? (parseMonthParam(val) ?? DefaultEndDate) : DefaultEndDate;
-  });
+  const [startDate, setStartDate] = useState<Date>(initialDashboardValues.startDate);
 
-  const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek>(() => {
-    const val = new URLSearchParams(window.location.search).get('day');
-    return val ? ((paramToDayOfWeek[val] ?? daysOfWeek.Weekday) as DayOfWeek) : daysOfWeek.Weekday;
-  });
+  const [endDate, setEndDate] = useState<Date>(initialDashboardValues.endDate);
 
-  const [searchText, setSearchText] = useState<string>(() => {
-    return new URLSearchParams(window.location.search).get('q') ?? '';
-  });
+  const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek>(initialDashboardValues.dayOfWeek);
 
-  const [modes, setModes] = useState<string[]>(() => {
-    return parseModesFromParams(new URLSearchParams(window.location.search));
-  });
+  const [searchText, setSearchText] = useState<string>(initialDashboardValues.searchText);
 
-  const [lines, setLines] = useState<Line[]>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const linesStr = params.get('lines');
-    const selectedIds = linesStr
-      ? linesStr.split(',').map(Number).filter((id) => !isNaN(id))
-      : [];
-    return createLinesData(selectedIds);
-  });
+  const [modes, setModes] = useState<string[]>(initialDashboardValues.modes);
 
-  const [isAggregateVisible, setIsAggregateVisible] = useState<boolean>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('aggregate') === '1';
-  });
+  const [lines, setLines] = useState<Line[]>(() =>
+    createLinesData(initialDashboardValues.selectedLineIds),
+  );
 
-  const [showContextLogs, setShowContextLogs] = useState<boolean>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('logs') === '1';
-  });
+  const [isAggregateVisible, setIsAggregateVisible] = useState<boolean>(
+    initialDashboardValues.isAggregateVisible,
+  );
+
+  const [showContextLogs, setShowContextLogs] = useState<boolean>(
+    initialDashboardValues.showContextLogs,
+  );
+
+  // Every URL write replaces the current history entry unless a Line Selection
+  // change asked for a new one. The sync effect resets this on every run, so a
+  // request is used up by the render it caused and cannot linger. This relies on every
+  // mutator that requests an entry always producing a new `lines` array.
+  const nextHistoryWriteMethodRef = useRef<HistoryWriteMethod>('replaceState');
+
+  // Called outside the setLines updater, which must stay pure (StrictMode runs it twice).
+  const requestHistoryEntryForNextUrlWrite = useCallback((): void => {
+    nextHistoryWriteMethodRef.current = 'pushState';
+  }, []);
 
   // Sync state → URL query params
   useEffect(() => {
@@ -131,8 +193,34 @@ const useUserDashboardInput = (): UserDashboardInputState => {
     if (isAggregateVisible) params.set('aggregate', '1');
     if (showContextLogs) params.set('logs', '1');
 
-    window.history.replaceState(null, '', `?${params.toString()}`);
+    const requestedHistoryWriteMethod = nextHistoryWriteMethodRef.current;
+    nextHistoryWriteMethodRef.current = 'replaceState';
+    writeQueryStringToHistory(`?${params.toString()}`, requestedHistoryWriteMethod);
   }, [startDate, endDate, dayOfWeek, searchText, modes, lines, isAggregateVisible, showContextLogs]);
+
+  // Back and forward change the URL without going through any setter, so read it
+  // back into every value. A restore must never request a history entry: the sync
+  // effect then rewrites the URL with replaceState, which keeps Back moving backwards.
+  // The setters run in one native event handler, so React renders them as one batch
+  // and no render mixes old and new values.
+  useEffect(() => {
+    const restoreDashboardValuesFromUrl = (): void => {
+      nextHistoryWriteMethodRef.current = 'replaceState';
+      const restoredDashboardValues = parseDashboardQueryString(window.location.search);
+
+      setStartDate(restoredDashboardValues.startDate);
+      setEndDate(restoredDashboardValues.endDate);
+      setDayOfWeek(restoredDashboardValues.dayOfWeek);
+      setSearchText(restoredDashboardValues.searchText);
+      setModes(restoredDashboardValues.modes);
+      setLines(createLinesData(restoredDashboardValues.selectedLineIds));
+      setIsAggregateVisible(restoredDashboardValues.isAggregateVisible);
+      setShowContextLogs(restoredDashboardValues.showContextLogs);
+    };
+
+    window.addEventListener('popstate', restoreDashboardValuesFromUrl);
+    return () => window.removeEventListener('popstate', restoreDashboardValuesFromUrl);
+  }, []);
 
   /**
    * Select every row the table is currently showing, on top of whatever is already
@@ -140,6 +228,7 @@ const useUserDashboardInput = (): UserDashboardInputState => {
    * Readouts, which live in App — so it takes the displayed ids instead.
    */
   const selectAllListedLines = (ids: number[]): void => {
+    requestHistoryEntryForNextUrlWrite();
     const listed = new Set(ids);
     setLines((prevLines) =>
       prevLines.map((prevLine) => ({
@@ -150,6 +239,7 @@ const useUserDashboardInput = (): UserDashboardInputState => {
   };
 
   const onToggleSelectLine = (line: Line): void => {
+    requestHistoryEntryForNextUrlWrite();
     setLines((prevLines: Line[]) => {
       const updatedLines = [...prevLines];
 
@@ -166,6 +256,7 @@ const useUserDashboardInput = (): UserDashboardInputState => {
   };
 
   const clearSelections = (): void => {
+    requestHistoryEntryForNextUrlWrite();
     setLines((prevLines: Line[]): Line[] => {
       return prevLines.map((prevLine) => {
         return { ...prevLine, selected: false } as Line;

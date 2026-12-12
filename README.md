@@ -221,10 +221,14 @@ These are the things that look like bugs and aren't.
 
 - **All dashboard state syncs to the URL** (`start`, `end`, `day`, `lines`, `q`, `buses`, `trains`,
   `aggregate`, `logs`) so a view is shareable. The canonical set lives in
-  [`useUserDashboardInput.ts`](src/hooks/useUserDashboardInput.ts): read from the URL in lazy
-  `useState` initialisers, written back with `history.replaceState` in an effect.
+  [`useUserDashboardInput.ts`](src/hooks/useUserDashboardInput.ts). The hook reads the URL through
+  one parser, both on initial load and when the browser navigates (`popstate`), so back and forward
+  restore all eight dashboard values together. An effect writes the URL back. Changing the Line
+  Selection (selecting or deselecting a line, Select All, Clear All) creates a browser
+  history entry, because it is a discrete choice a person wants to undo. Every other change replaces
+  the current entry. A change that leaves the URL identical creates no new entry.
   [`queryParams.ts`](src/utils/queryParams.ts) only holds the parse/format helpers. **New
-  dashboard state must be wired through both** the init readers and the sync effect.
+  dashboard state must be wired through both** `parseDashboardQueryString` and the sync effect.
 
 - **The ridership dataset is fetched, not bundled.** `src/data/ridership.json` stays the canonical
   record-format source — the Python pipeline reads and writes it — but the app fetches
